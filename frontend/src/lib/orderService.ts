@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { apiRequest } from '@/lib/api-client';
+import { DEFAULT_RESTAURANTE_ID } from '@/lib/env';
 
 export const ORDER_STATUSES = [
   'Pendiente',
@@ -39,89 +41,40 @@ export interface CreateOrderInput {
   items: OrderItem[];
 }
 
-const STORAGE_KEY = 'saborsync_orders';
-const LOCAL_EVENT = 'saborsync:orders-updated';
-
-function leerOrdenesStorage(): Order[] {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return [];
-    const parsedJson: unknown = JSON.parse(raw);
-    const validated = ordersListSchema.safeParse(parsedJson);
-    if (!validated.success) {
-      return [];
-    }
-    return validated.data;
-  } catch {
-    return [];
-  }
-}
-
-function guardarOrdenesStorage(orders: Order[]): void {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(orders));
-    window.dispatchEvent(new CustomEvent(LOCAL_EVENT));
-  } catch {
-    // Si localStorage no está disponible, se omite la persistencia.
-  }
-}
+// Cada cuántos milisegundos se vuelve a pedir la lista de pedidos al servidor (panel del dueño)
+const POLL_MS = 10000;
 
 export const orderService = {
+  /** Pedidos del restaurante del usuario con sesión (dueño). */
   async getOrders(): Promise<Order[]> {
-    return leerOrdenesStorage();
+    return apiRequest('/restaurantes/mi-restaurante/pedidos', { schema: ordersListSchema });
   },
 
+  /** Crea un pedido. Es público: el cliente no necesita iniciar sesión. */
   async createOrder(input: CreateOrderInput): Promise<Order> {
-    const actuales = leerOrdenesStorage();
-    const maxId = actuales.reduce((max, order) => Math.max(max, order.id), 100);
-    const total = input.items.reduce((acc, item) => acc + item.precio * item.cantidad, 0);
-
-    const nuevaOrden: Order = {
-      id: maxId + 1,
-      cliente: input.cliente.trim() || 'Cliente',
-      metodoPago: input.metodoPago,
-      items: input.items.map((item) => ({ ...item })),
-      total,
-      estado: 'Pendiente',
-      creadoAt: new Date().toISOString(),
-    };
-
-    guardarOrdenesStorage([nuevaOrden, ...actuales]);
-    return nuevaOrden;
+    return apiRequest(`/restaurantes/${DEFAULT_RESTAURANTE_ID}/pedidos`, {
+      method: 'POST',
+      auth: false,
+      schema: orderSchema,
+      body: {
+        cliente: input.cliente.trim() || 'Cliente',
+        metodoPago: input.metodoPago,
+        items: input.items.map((item) => ({ productoId: item.id, cantidad: item.cantidad })),
+      },
+    });
   },
 
   async updateOrderStatus(id: number, estado: OrderStatus): Promise<Order> {
-    const actuales = leerOrdenesStorage();
-    let actualizada: Order | null = null;
-
-    const siguientes = actuales.map((order) => {
-      if (order.id !== id) return order;
-      actualizada = { ...order, estado };
-      return actualizada;
+    return apiRequest(`/restaurantes/mi-restaurante/pedidos/${id}/estado`, {
+      method: 'PATCH',
+      schema: orderSchema,
+      body: { estado },
     });
-
-    if (!actualizada) {
-      throw new Error(`No se encontró el pedido #${id}.`);
-    }
-
-    guardarOrdenesStorage(siguientes);
-    return actualizada;
   },
 
+  /** Avisa cada cierto tiempo para que el panel recargue los pedidos nuevos. */
   subscribe(callback: () => void): () => void {
-    const handleStorage = (event: StorageEvent) => {
-      if (event.key === STORAGE_KEY || event.key === null) {
-        callback();
-      }
-    };
-    const handleLocal = () => callback();
-
-    window.addEventListener('storage', handleStorage);
-    window.addEventListener(LOCAL_EVENT, handleLocal);
-
-    return () => {
-      window.removeEventListener('storage', handleStorage);
-      window.removeEventListener(LOCAL_EVENT, handleLocal);
-    };
+    const timer = window.setInterval(callback, POLL_MS);
+    return () => window.clearInterval(timer);
   },
 };

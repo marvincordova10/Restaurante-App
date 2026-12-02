@@ -5,6 +5,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
@@ -41,6 +42,8 @@ public class SecurityConfig {
             .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/api/auth/**").permitAll()   // registro y login: públicos
+                .requestMatchers(HttpMethod.GET, "/api/restaurantes/*/carta").permitAll()      // carta pública
+                .requestMatchers(HttpMethod.POST, "/api/restaurantes/*/pedidos").permitAll()   // crear pedido
                 .anyRequest().authenticated())                  // todo lo demás: requiere token
             .exceptionHandling(e -> e
                 .authenticationEntryPoint((req, res, ex) ->

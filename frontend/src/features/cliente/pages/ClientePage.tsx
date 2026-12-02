@@ -22,10 +22,10 @@ import { useCartaPublica } from '@/features/cliente/hooks/useCartaCliente';
 import type { ProductoCarta } from '@/features/cliente/types/carta.types';
 import { IMAGENES_REFERENCIA } from '@/lib/env';
 import { formatearMoneda } from '@/lib/format';
-import type { OrderItem } from '@/lib/orderService';
+import type { Order, OrderItem } from '@/lib/orderService';
 import { ApiError } from '@/lib/schemas';
 import { limpiarToken, useTokenSesion } from '@/lib/session';
-import { useCreateOrderMutation, useOrdersQuery } from '@/lib/useOrders';
+import { useCreateOrderMutation } from '@/lib/useOrders';
 
 export function ClientePage() {
   const navigate = useNavigate();
@@ -35,7 +35,7 @@ export function ClientePage() {
   const token = useTokenSesion();
   const { data: usuario, isLoading: cargandoUsuario } = useUsuarioActual();
   const { data: carta, isLoading, isError, error, refetch } = useCartaPublica();
-  const { data: orders = [] } = useOrdersQuery();
+  const [ultimoPedido, setUltimoPedido] = useState<Order | null>(null);
   const createOrderMutation = useCreateOrderMutation();
 
   const [carrito, setCarrito] = useState<OrderItem[]>([]);
@@ -45,7 +45,7 @@ export function ClientePage() {
 
   const cantidadTotal = carrito.reduce((acc, item) => acc + item.cantidad, 0);
   const montoCarrito = carrito.reduce((acc, item) => acc + item.precio * item.cantidad, 0);
-  const ultimoPedido = orders[0] ?? null;
+  
 
   if (isError && error instanceof ApiError) {
     if (error.status === 401) {
@@ -108,7 +108,7 @@ export function ClientePage() {
       setCarrito([]);
       setNombreCliente('');
       setModalAbierto(false);
-      toast.success(`¡Pedido #${nuevo.id} confirmado! Pago con ${nuevo.metodoPago} registrado.`);
+      setUltimoPedido(nuevo); toast.success(`¡Pedido #${nuevo.id} confirmado! Pago con ${nuevo.metodoPago} registrado.`);
     } catch {
       toast.error('No se pudo registrar tu pedido. Inténtalo de nuevo.');
     }
