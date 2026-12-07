@@ -113,14 +113,6 @@ Al iniciar el backend con el perfil `local` (activo por defecto en `application.
 
 ---
 
-## 6. Persistencia temporal de pedidos (`localStorage`)
-
-Actualmente, el módulo de pedidos del cliente y el panel de **Pedidos Entrantes** operan con persistencia temporal en el navegador mediante `frontend/src/lib/orderService.ts`:
-
-- Los pedidos se almacenan bajo la clave `saborsync_orders` en `localStorage` y se validan en runtime con **Zod**.
-- Los cambios se propagan en tiempo real dentro de la misma pestaña (`CustomEvent` `saborsync:orders-updated`) y entre pestañas (`StorageEvent`), invalidando la caché de **TanStack Query** (`useOrders.ts`).
-
----
 
 ## Documentación específica
 - [Documentación del Frontend](frontend/README.md)
